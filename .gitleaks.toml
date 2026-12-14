@@ -1,0 +1,12 @@
+# gitleaks configuration. Run: gitleaks detect --no-git -v
+title = "site-door"
+
+[extend]
+useDefault = true
+
+# vectors.json holds identity tokens (JWTs) signed with the fake secret "test-secret-not-real-0123456789" that is printed
+# in the same file. They are test vectors made by scripts/make-vectors.mjs, not credentials. Only the JWT rule is relaxed, and only for that file.
+[[allowlists]]
+description = "Published test vectors signed with a fake secret"
+targetRules = ["jwt"]
+paths = ['''^vectors\.json$''']

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "site-door"
+version = "0.1.0"
+description = "Let AI agents use your existing backend safely: MCP tool calls over HTTP, HMAC-signed users, signed change events with an outbox. One dependency-free file."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Victor Studios" }]
+keywords = ["mcp", "model-context-protocol", "agents", "hmac", "webhooks", "outbox", "django", "flask"]
+classifiers = [
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: POSIX",
+  "Programming Language :: Python :: 3",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/victor-studios/site-door"
+Issues = "https://github.com/victor-studios/site-door/issues"
+
+[tool.setuptools]
+py-modules = ["site_door"]
+
+[tool.ruff]
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S"]
+ignore = ["E501", "S310", "S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]

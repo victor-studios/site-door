@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The wire format has its own version number (SPEC.md section 10).
+
+## [0.1.0] - 2026-12-15
+
+First release. Not yet published to npm, PyPI, Packagist or RubyGems.
+
+### Added
+
+- The protocol, version 1, written down in `SPEC.md`: MCP tool calls over HTTP with a bearer key, HMAC-signed users on each call, signed change events with an outbox and a catch-up feed, and short identity tokens.
+- `vectors.json`: shared test vectors for push signatures, signed users, identity tokens, redaction and 33 door requests, made by `scripts/make-vectors.mjs` from `node:crypto` alone.
+- `packages/node`: `@victor-studios/site-door` (TypeScript, ESM, types, no dependencies). Memory and file outboxes, background pushes with retry, a first feed read from your own tables.
+- `packages/python`, `packages/php`, `packages/ruby`: one dependency-free file each, with a file outbox.
+- `signUser`, `verifyBody` and `verifyIdentity` in every package, for the calling side and for tests.
+- `interop/`: the official MCP TypeScript clients (`@modelcontextprotocol/sdk` 1.x and `@modelcontextprotocol/client` 2.x) connecting to a door.
+
+### Changed from the internal kit this was extracted from
+
+- Every name is neutral: `SITE_DOOR_*` environment variables, `X-Site-Door-*` headers, `site-door/user` in `_meta`.
+- The address that events are pushed to is now the whole URL (`SITE_DOOR_URL`); there is no default, so nothing is pushed until you set one.
+- Record kinds are no longer a fixed list.
+- A signed user is now signed over seven lines separated by line feeds, starts with a version, covers the user's name, and may not contain control characters. The earlier dot-separated form let two different sets of fields produce the same signed text.
+- Redaction drops values nested too deep in every package (two ports kept them as `null`), and caps objects at 500 keys.
+- A request whose headers arrive as a plain object with capitalised names (`Authorization`) is now read correctly in Node.

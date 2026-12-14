@@ -1,0 +1,13 @@
+{
+  "name": "site-door-interop",
+  "private": true,
+  "type": "module",
+  "description": "Checks that the official MCP TypeScript SDK client can talk to a site-door door. Kept apart so the library itself has no dependencies.",
+  "scripts": {
+    "test": "node --test official-client.test.ts"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/sdk": "^1.20.0"
+  }
+}
