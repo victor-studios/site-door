@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a change to a package or to the protocol
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation, not the solution. "My Rails app runs four Puma workers and the file outbox…"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Does it change the wire format?
+      description: Changes to SPEC.md are possible but slow; changes to one package's API are easier.
+      options: ["No, one package's API or behaviour", "Yes, it changes what goes over the wire", "Not sure"]
+    validations:
+      required: true

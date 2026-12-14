@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tgz
+__pycache__/
+*.pyc
+.venv/
+vendor/
+composer.lock
+*.gem
+.bundle/
+.DS_Store
+.env
+.env.*
+*.jsonl
+*.jsonl.pushed

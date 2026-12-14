@@ -1,0 +1,38 @@
+name: Bug report
+description: Something behaves differently from SPEC.md, or differently between two packages
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems (a signature that verifies when it should not, a secret in a log) do **not** go here. Use Security → Report a vulnerability.
+        Please do not paste real keys, secrets, tokens or customer data. Use made-up values.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      multiple: true
+      options: [Node, Python, PHP, Ruby, SPEC.md or vectors.json]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, and the language runtime version
+      placeholder: "0.1.0, Node 22.18"
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The input
+      description: The request body, record or call that shows the problem, as small as you can make it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
