@@ -181,6 +181,33 @@ class PortTest < Minitest::Test
     assert_equal({ "next" => 2_000_000_000_000_000, "events" => [] }, JSON.parse(again.changes("2000000000000000", nil, "Bearer #{KEY}")[2]))
   end
 
+  def test_the_outbox_file_is_trimmed_as_it_grows_and_loses_nothing_unpushed
+    door = SiteDoor::Door.new(url: false, outbox: @outbox, key: KEY, keep: 3)
+    ids = -> { File.readlines(@outbox, chomp: true).map { |l| JSON.parse(l)["id"] } }
+    sent = Array.new(6) { |i| door.send_change("order", { "id" => "A-#{i}" }) }
+    assert_equal 6, ids.call.length, "up to twice keep, nothing is rewritten"
+    sent << door.send_change("order", { "id" => "A-6" })
+    assert_equal 7, ids.call.length, "nothing pushed yet: everything is kept past keep"
+    File.write("#{@outbox}.pushed", sent[4]["seq"].to_s)
+    sent << door.send_change("order", { "id" => "A-7" })
+    assert_equal %w[A-5 A-6 A-7], ids.call, "the newest keep, and all that is not pushed"
+    assert_equal 0o600, File.stat(@outbox).mode & 0o777
+    refute File.exist?("#{@outbox}.tmp")
+    assert_equal({ "waiting" => 3 }, door.flush)
+    (8..11).each { |i| sent << door.send_change("order", { "id" => "A-#{i}" }) }
+    assert_equal (5..11).map { |i| "A-#{i}" }, ids.call, "past twice keep, the unpushed are all kept"
+    File.write("#{@outbox}.pushed", (10**17).to_s)
+    sent << door.send_change("order", { "id" => "A-12" })
+    assert_equal %w[A-10 A-11 A-12], ids.call, "all pushed: the file shrank to keep"
+    sent << door.send_change("order", { "id" => "A-13" })
+    sent << door.send_change("order", { "id" => "A-14" })
+    assert sent.each_cons(2).all? { |a, b| b["seq"] > a["seq"] }, "numbers only grow across rewrites"
+    again = SiteDoor::Door.new(url: false, outbox: @outbox, key: KEY, keep: 3, now: -> { NOW })
+    assert_equal sent.last["seq"] + 1, again.send_change("order", { "id" => "A-15" })["seq"], "and after a restart with the clock behind"
+    assert_equal %w[A-14 A-15], JSON.parse(again.changes(sent[-2]["seq"].to_s, nil, "Bearer #{KEY}")[2])["events"].map { |e| e["id"] }
+    [0, -1, 1.5, true, "3"].each { |bad| assert_raises(SiteDoor::Error) { SiteDoor::Door.new(url: false, outbox: @outbox, keep: bad) } }
+  end
+
   def test_options_say_what_is_missing_in_plain_words
     [{ site: "not a site" }, { secret: "short" }, { key: "short" }, { url: "http://receiver.example/hooks" }].each do |bad|
       assert_raises(SiteDoor::Error) { SiteDoor::Door.new(**bad) }

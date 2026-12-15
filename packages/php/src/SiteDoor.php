@@ -39,13 +39,15 @@ final class SiteDoor
     private ?string $url;
     private string $outbox;
     private int $timeout;
+    private int $keep;
     /** @var callable(): float */
     private $now;
 
     /**
-     * @param array{site?: string, secret?: string, key?: string, url?: string|false, outbox?: string, timeout?: int, now?: callable} $o
+     * @param array{site?: string, secret?: string, key?: string, url?: string|false, outbox?: string, timeout?: int, now?: callable, keep?: int} $o
      *   url: the receiver's full https address for pushes (env SITE_DOOR_URL); unset or false pushes nothing.
      *   outbox: the path of the outbox file (env SITE_DOOR_OUTBOX; a file in the temp folder unless given: set it).
+     *   keep: once the outbox file holds more than twice this many events, it is rewritten to the newest `keep` (and all not yet pushed).
      */
     public function __construct(array $o = [])
     {
@@ -58,6 +60,9 @@ final class SiteDoor
         $this->outbox = $o['outbox'] ?? $env('SITE_DOOR_OUTBOX') ?? (sys_get_temp_dir() . '/site-door-outbox.jsonl');
         $this->timeout = (int) ($o['timeout'] ?? 15);
         $this->now = $o['now'] ?? static fn (): float => microtime(true);
+        $keep = $o['keep'] ?? 10000;
+        if (!is_int($keep) || $keep < 1) throw new SiteDoorError('keep is how many events the outbox file keeps: a whole number from 1.');
+        $this->keep = $keep;
         if ($this->site !== null && !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $this->site)) throw new SiteDoorError('SITE_DOOR_SITE may have only letters, digits, "_" and "-" (up to 64).');
         if ($this->secret !== null && strlen($this->secret) < 16) throw new SiteDoorError('SITE_DOOR_SECRET is too short: make it at least 16 random characters.');
         if ($this->key !== null && strlen($this->key) < 16) throw new SiteDoorError('SITE_DOOR_KEY is too short: make it at least 16 random characters.');
@@ -204,15 +209,53 @@ final class SiteDoor
     }
 
     // ── The outbox: one JSON line an event, and <file>.pushed for how far the receiver has it ──
-    private function events(): array
+    private function events(): array { return array_column($this->lines(), 0); }
+    /** Each event in the outbox file with the line it was read from. */
+    private function lines(): array
     {
         if (!is_file($this->outbox)) return [];
         $out = [];
         foreach (file($this->outbox, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
             $e = json_decode($line, true);
-            if (is_array($e) && is_int($e['seq'] ?? null)) $out[] = $e;   // a line cut short by a crash is skipped
+            if (is_array($e) && is_int($e['seq'] ?? null)) $out[] = [$e, $line];   // a line cut short by a crash is skipped
         }
         return $out;
+    }
+    /**
+     * The outbox file, open and locked. A rewrite by another process replaces the file while this one waits for the lock, so the
+     * lock is only kept once it is on the file that is at the path now.
+     * @return resource
+     */
+    private function lock()
+    {
+        for (;;) {
+            $fresh = !file_exists($this->outbox);
+            $fh = fopen($this->outbox, 'c+');
+            if ($fh === false) throw new SiteDoorError('The outbox file cannot be opened: check SITE_DOOR_OUTBOX.');
+            if ($fresh) @chmod($this->outbox, 0600);
+            flock($fh, LOCK_EX);
+            clearstatcache(true, $this->outbox);
+            $here = @stat($this->outbox);
+            $mine = fstat($fh);
+            if ($here !== false && $mine !== false && $here['dev'] === $mine['dev'] && $here['ino'] === $mine['ino']) return $fh;
+            fclose($fh);
+        }
+    }
+    /** Rewrites the outbox file (under its lock) to the newest `keep` events and every event not yet pushed. Lines are copied as they are. */
+    private function rewrite(): void
+    {
+        $lines = $this->lines();
+        $pushed = $this->pushedTo();
+        $waiting = count($lines);
+        foreach ($lines as $i => [$e]) if ($e['seq'] > $pushed) { $waiting = $i; break; }
+        $kept = array_slice($lines, max(0, min(count($lines) - $this->keep, $waiting)));
+        $tmp = "{$this->outbox}.tmp";
+        $t = fopen($tmp, 'w');
+        if ($t === false) throw new SiteDoorError('The outbox file cannot be rewritten: check that its folder can be written to.');
+        @chmod($tmp, 0600);
+        fwrite($t, implode('', array_map(static fn (array $l): string => $l[1] . "\n", $kept)));
+        fclose($t);
+        rename($tmp, $this->outbox);
     }
     private function pushedTo(): int { return is_file("{$this->outbox}.pushed") ? (int) trim((string) file_get_contents("{$this->outbox}.pushed")) : 0; }
     private function waiting(int $from): array { return array_values(array_filter($this->events(), static fn (array $e): bool => $e['seq'] > $from)); }
@@ -236,19 +279,17 @@ final class SiteDoor
             ? self::redact(['id' => $id, 'updatedAt' => $record['updatedAt'] ?? $at] + $record)
             : self::redact(array_filter(['id' => $id, 'email' => $record['email'] ?? null, 'updatedAt' => $record['updatedAt'] ?? null]));
         if (!is_dir(dirname($this->outbox))) @mkdir(dirname($this->outbox), 0700, true);
-        $fresh = !file_exists($this->outbox);
-        $fh = fopen($this->outbox, 'c+');
-        if ($fh === false) throw new SiteDoorError('The outbox file cannot be opened: check SITE_DOOR_OUTBOX.');
-        if ($fresh) @chmod($this->outbox, 0600);
-        flock($fh, LOCK_EX);
+        $fh = $this->lock();
+        $events = $this->events();
         $last = 0;
-        foreach ($this->events() as $e) $last = max($last, $e['seq']);
+        foreach ($events as $e) $last = max($last, $e['seq']);
         $word = ['upsert' => 'updated', 'delete' => 'deleted', 'erase' => 'erased'][$op];
         $event = ['v' => 1, 'seq' => max($last + 1, (int) floor($now * 1e6)), 'at' => $at, 'type' => $opts['type'] ?? "$kind.$word", 'subject' => $opts['subject'] ?? "$kind:$id",
             'kind' => $kind, 'op' => $op, 'id' => $id, 'data' => $data];
         fseek($fh, 0, SEEK_END);
         fwrite($fh, self::encode($event) . "\n");
         fflush($fh);
+        if (count($events) + 1 > 2 * $this->keep) $this->rewrite();
         flock($fh, LOCK_UN);
         fclose($fh);
         if ($this->url !== null && ($opts['push'] ?? true)) $this->flush();

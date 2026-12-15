@@ -142,7 +142,8 @@ module SiteDoor
     # url: the receiver's full https address for pushes (env SITE_DOOR_URL); unset or false pushes nothing.
     # outbox: the path of the outbox file (env SITE_DOOR_OUTBOX; a file in the temp folder unless given: set it).
     # now: something that answers call with the time in seconds, for tests. timeout: seconds a push may take.
-    def initialize(site: nil, secret: nil, key: nil, url: nil, outbox: nil, now: nil, timeout: 15)
+    # keep: once the outbox file holds more than twice this many events, it is rewritten to the newest keep (and all not yet pushed).
+    def initialize(site: nil, secret: nil, key: nil, url: nil, outbox: nil, now: nil, timeout: 15, keep: 10_000)
       env = ->(name) { (v = ENV[name].to_s.strip).empty? ? nil : v }
       @site = site || env.("SITE_DOOR_SITE")
       @secret = secret || env.("SITE_DOOR_SECRET")
@@ -152,6 +153,8 @@ module SiteDoor
       @outbox = outbox || env.("SITE_DOOR_OUTBOX") || File.join(Dir.tmpdir, "site-door-outbox.jsonl")
       @now = now || -> { Time.now.to_f }
       @timeout = timeout
+      raise Error, "keep is how many events the outbox file keeps: a whole number from 1." unless keep.is_a?(Integer) && keep >= 1
+      @keep = keep
       raise Error, 'SITE_DOOR_SITE may have only letters, digits, "_" and "-" (up to 64).' if @site && !@site.match?(SITE)
       raise Error, "SITE_DOOR_SECRET is too short: make it at least 16 random characters." if @secret && @secret.length < 16
       raise Error, "SITE_DOOR_KEY is too short: make it at least 16 random characters." if @key && @key.length < 16
@@ -199,13 +202,15 @@ module SiteDoor
       event = nil
       require "fileutils"
       FileUtils.mkdir_p(File.dirname(@outbox))
-      File.open(@outbox, File::RDWR | File::CREAT | File::APPEND, 0o600) do |f|
-        f.flock(File::LOCK_EX)
-        last = events.map { |e| e["seq"] }.max || 0
+      locked do |f|
+        list = events
+        last = list.map { |e| e["seq"] }.max || 0
         event = { "v" => 1, "seq" => [last + 1, (now * 1e6).to_i].max, "at" => at, "type" => type || "#{kind}.#{{ "upsert" => "updated", "delete" => "deleted", "erase" => "erased" }[op]}",
                   "subject" => subject || "#{kind}:#{id}", "kind" => kind, "op" => op, "id" => id, "data" => data }
         f.write("#{SiteDoor.dump(event)}\n")
         f.flush
+        list << event
+        rewrite(list) if list.length > 2 * @keep
         f.flock(File::LOCK_UN)
       end
       flush if @url && push
@@ -329,6 +334,36 @@ module SiteDoor
         end
         e if e.is_a?(Hash) && e["seq"].is_a?(Integer)
       end
+    end
+
+    # The outbox file, open for appending and locked. A rewrite by another process replaces the file while this one waits for the
+    # lock, so the lock is only kept once it is on the file that is at the path now.
+    def locked
+      loop do
+        f = File.open(@outbox, File::RDWR | File::CREAT | File::APPEND, 0o600)
+        begin
+          f.flock(File::LOCK_EX)
+          here = File.stat(@outbox)
+          mine = f.stat
+          return yield(f) if here.dev == mine.dev && here.ino == mine.ino
+        rescue Errno::ENOENT
+          nil
+        ensure
+          f.close
+        end
+      end
+    end
+
+    # Rewrites the outbox file (under its lock) to the newest keep events and every event not yet pushed.
+    def rewrite(list)
+      pushed = pushed_to
+      waiting = list.index { |e| e["seq"] > pushed } || list.length
+      kept = list.drop([0, [list.length - @keep, waiting].min].max)
+      File.open("#{@outbox}.tmp", File::WRONLY | File::CREAT | File::TRUNC, 0o600) do |t|
+        t.chmod(0o600)
+        t.write(kept.map { |e| "#{SiteDoor.dump(e)}\n" }.join)
+      end
+      File.rename("#{@outbox}.tmp", @outbox)
     end
 
     def pushed_to = File.exist?("#{@outbox}.pushed") ? File.read("#{@outbox}.pushed").strip.to_i : 0

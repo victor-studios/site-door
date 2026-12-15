@@ -25,6 +25,15 @@ token = door.identify(user.id, user.email, user.name)
 
 `ctx["user"]` is `{"id": ..., "email": ..., "name": ...}` or `None` when the call is for the business. `django_views(door, TOOLS)` returns Django's two views.
 
-The push happens inside `send()`. Pass `push=False` and call `door.flush()` from a worker to keep it out of the request. The outbox is a file: set `SITE_DOOR_OUTBOX` to a path that survives deploys.
+The push happens inside `send()`. Pass `push=False` and call `door.flush()` from a worker to keep it out of the request. The outbox is a file: set `SITE_DOOR_OUTBOX` to a path that survives deploys. Once it holds more than twice `keep` events (`SiteDoor(keep=10_000)`), it is rewritten to the newest `keep` and every event not yet pushed.
+
+An outbox only holds changes made since it was installed. To answer the feed's first read (`since=0`) from your existing records, pass `snapshot`: a dict from kind to a function `(offset, limit)` that returns a list of records. The read pages through each kind in turn, then hands over to the outbox (SPEC.md section 8).
+
+```python
+snapshot = {"customer": lambda offset, limit: list(Customer.objects.order_by("pk").values()[offset:offset + limit])}
+status, headers, body = door.changes(since, limit, authorization_header, snapshot=snapshot)
+```
+
+`django_views(door, TOOLS, snapshot)` passes it on.
 
 Test: `python3 -m unittest discover -s tests`. Licence: Apache-2.0.

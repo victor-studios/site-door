@@ -145,6 +145,14 @@ const door = [
   { name: "the bare key without the Bearer scheme is refused", authorization: KEY, request: { jsonrpc: "2.0", id: 31, method: "ping" },
     expect: { status: 401, json: { error: "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token." } } },
   { name: "the Bearer scheme is not case sensitive", authorization: `bearer ${KEY}`, request: { jsonrpc: "2.0", id: 32, method: "ping" }, expect: ok(rpc(32, {})) },
+  { name: "arguments that are a list are treated as {}", request: call(33, "echo", ["a"]), expect: ok(rpc(33, text({ echo: {}, for: "team" }))) },
+  { name: "arguments that are text are treated as {}", request: call(34, "echo", "a"), expect: ok(rpc(34, text({ echo: {}, for: "team" }))) },
+  { name: "empty arguments reach the tool as {}", request: call(35, "echo", {}), expect: ok(rpc(35, text({ echo: {}, for: "team" }))) },
+  { name: "an id of null is a notification: 202 and no body", request: { jsonrpc: "2.0", id: null, method: "ping" }, expect: { status: 202, body: "" } },
+  { name: "an id that is text stays text, even when it looks like a number", request: { jsonrpc: "2.0", id: "7", method: "ping" }, expect: ok(rpc("7", {})) },
+  { name: "a tool name that is a number names no tool", request: { jsonrpc: "2.0", id: 36, method: "tools/call", params: { name: 7, arguments: {} } }, expect: ok(err(36, -32602, "The door has no tool named (none).")) },
+  { name: "initialize with no params answers 2025-06-18", request: { jsonrpc: "2.0", id: 37, method: "initialize" },
+    expect: ok(rpc(37, { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "website", version: "1.0" } })) },
 ].map((d) => ({ name: d.name, authorization: d.authorization ?? `Bearer ${KEY}`, body: d.body ?? JSON.stringify(d.request), expect: d.expect }));
 
 const vectors = {

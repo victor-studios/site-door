@@ -24,6 +24,6 @@ Tool definitions use symbol keys (`:description`, `:input`, `:who`, `:run`). `ct
 
 For Rails, `include SiteDoor::Rails` in a controller and define `site_door_tools`; see the main README.
 
-The push happens inside `send_change`. Pass `push: false` and call `door.flush` from a job to keep it out of the request. The outbox is a file: set `SITE_DOOR_OUTBOX` to a path that survives deploys, and use one server process per file.
+The push happens inside `send_change`. Pass `push: false` and call `door.flush` from a job to keep it out of the request. The outbox is a file: set `SITE_DOOR_OUTBOX` to a path that survives deploys, and use one server process per file. Once it holds more than twice `keep` events (`SiteDoor::Door.new(keep: 10_000)`), it is rewritten to the newest `keep` and every event not yet pushed.
 
 Test: `ruby -w test/site_door_test.rb`. Licence: Apache-2.0.

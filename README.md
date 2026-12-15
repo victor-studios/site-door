@@ -257,8 +257,8 @@ Read this before you depend on it.
 | Passes the shared vectors | ✓ | ✓ | ✓ | ✓ |
 | Outbox | memory, file, or your own (`Outbox` interface) | file | file | file |
 | Push | in the background, batched, retries by itself | inside `send()`; retried on the next `send()` or `flush()` | same as Python | same as Python |
-| Outbox file trimmed as it grows | ✓ | not yet | not yet | not yet |
-| First feed read from your own tables (`snapshot`) | ✓ | not yet | not yet | not yet |
+| Outbox file trimmed as it grows | ✓ | ✓ | ✓ | ✓ |
+| First feed read from your own tables (`snapshot`) | ✓ | ✓ | not yet | not yet |
 | Handles method and body-size checks itself | ✓ | your framework | your framework | your framework |
 | Platforms | Node 18+ | Python 3.9+, Unix (uses `fcntl`) | PHP 8.1+ with `mbstring` | Ruby 3.1+ |
 

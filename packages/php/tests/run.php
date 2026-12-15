@@ -45,7 +45,8 @@ $VO = json_decode($text, false, 512, JSON_THROW_ON_ERROR);
 // The six tools every port's test serves (SPEC.md section 9).
 $TOOLS = [
     'echo' => ['description' => 'Gives back what it was given.', 'input' => ['type' => 'object', 'properties' => ['text' => ['type' => 'string']]],
-        'run' => fn (array $args, array $ctx) => ['echo' => $args, 'for' => $ctx['user'] ? $ctx['user']['id'] : 'team']],
+        // $args is [] when the caller sent {}, a list or text: as the README says, an empty object is returned as stdClass.
+        'run' => fn (array $args, array $ctx) => ['echo' => $args ?: new \stdClass(), 'for' => $ctx['user'] ? $ctx['user']['id'] : 'team']],
     'whoami' => ['description' => 'Says who the call is for.', 'who' => 'user', 'run' => fn (array $args, array $ctx) => ['user' => $ctx['user']]],
     'stats' => ['description' => 'Numbers for the business.', 'who' => 'team', 'run' => fn () => ['orders' => 3]],
     'refuse' => ['description' => 'Always refuses.', 'run' => fn () => throw new Refusal('No order by that number.')],
@@ -163,6 +164,40 @@ test('deletes, erasures, kinds and ids; a cut line is skipped; numbers keep grow
     same(array_column(json_decode($again->changes((string) $gone['seq'], '1', "Bearer $KEY")[2], true)['events'], 'id'), ['u-9'], 'since and limit');
     same([$again->changes('-1', null, "Bearer $KEY")[0], $again->changes('abc', null, "Bearer $KEY")[0]], [400, 400], 'a bad since');
     same(json_decode($again->changes('2000000000000000', null, "Bearer $KEY")[2], true), ['next' => 2000000000000000, 'events' => []], 'nothing new');
+});
+
+test('the outbox file is trimmed as it grows and loses nothing that is not pushed', function () use ($KEY, $NOW, $dir) {
+    $outbox = "$dir/trim.jsonl";
+    $door = new SiteDoor(['url' => false, 'outbox' => $outbox, 'key' => $KEY, 'keep' => 3]);
+    $ids = fn (): array => array_map(fn (string $l) => json_decode($l, true)['id'], file($outbox, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
+    $sent = [];
+    for ($i = 0; $i < 6; $i++) $sent[] = $door->send('order', ['id' => "A-$i", 'meta' => new stdClass()]);
+    same(count($ids()), 6, 'up to twice keep, nothing is rewritten');
+    $sent[] = $door->send('order', ['id' => 'A-6']);
+    same(count($ids()), 7, 'nothing pushed yet: everything is kept past keep');
+    file_put_contents("$outbox.pushed", (string) $sent[4]['seq']);
+    $sent[] = $door->send('order', ['id' => 'A-7']);
+    same($ids(), ['A-5', 'A-6', 'A-7'], 'the newest keep, and all that is not pushed');
+    clearstatcache();
+    same(fileperms($outbox) & 0777, 0600, 'the rewritten outbox is private');
+    ok(!file_exists("$outbox.tmp"), 'no temporary file is left');
+    ok(str_contains((string) file_get_contents($outbox), '"meta":{}'), 'lines are copied as they were written');
+    same($door->flush(), ['waiting' => 3], 'the unpushed still wait');
+    for ($i = 8; $i < 12; $i++) $sent[] = $door->send('order', ['id' => "A-$i"]);
+    same($ids(), ['A-5', 'A-6', 'A-7', 'A-8', 'A-9', 'A-10', 'A-11'], 'past twice keep, the unpushed are all kept');
+    file_put_contents("$outbox.pushed", '100000000000000000');
+    $sent[] = $door->send('order', ['id' => 'A-12']);
+    same($ids(), ['A-10', 'A-11', 'A-12'], 'all pushed: the file shrank to keep');
+    $sent[] = $door->send('order', ['id' => 'A-13']);
+    $sent[] = $door->send('order', ['id' => 'A-14']);
+    $grows = true;
+    for ($i = 1; $i < count($sent); $i++) $grows = $grows && $sent[$i]['seq'] > $sent[$i - 1]['seq'];
+    ok($grows, 'numbers only grow across rewrites');
+    $again = new SiteDoor(['url' => false, 'outbox' => $outbox, 'key' => $KEY, 'keep' => 3, 'now' => fn () => $NOW]);
+    $last = $again->send('order', ['id' => 'A-15']);
+    same($last['seq'], $sent[count($sent) - 1]['seq'] + 1, 'and after a restart with the clock behind');
+    same(array_column(json_decode($again->changes((string) $sent[count($sent) - 2]['seq'], null, "Bearer $KEY")[2], true)['events'], 'id'), ['A-14', 'A-15'], 'the feed reads the rewritten file');
+    foreach ([0, -1, 1.5, true, '3'] as $bad) throws(fn () => new SiteDoor(['url' => false, 'outbox' => $outbox, 'keep' => $bad]), '/keep/', 'a bad keep');
 });
 
 test('options say what is missing in plain words; the environment is read', function () use ($SITE, $SECRET, $KEY, $dir) {
