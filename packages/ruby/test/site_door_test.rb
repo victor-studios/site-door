@@ -234,7 +234,7 @@ class PortTest < Minitest::Test
     [{ "id" => 7 }, { "at" => true }, { "at" => 1.5 }, { "v" => true }, { "v" => "1" }, { "name" => "a\nb" }, { "email" => 5 }, { "id" => "x" * 201 }].each do |change|
       assert_equal "The signed-in user on this call is not signed.", call.({ "site-door/user" => meta["site-door/user"].merge(change) })["error"]["message"], change.inspect
     end
-    no_secret = SiteDoor::Door.new(key: KEY, url: false).door({ "jsonrpc" => "2.0", "id" => 1, "method" => "tools/call", "params" => { "name" => "whoami", "_meta" => meta } }, KEY, TOOLS)
+    no_secret = SiteDoor::Door.new(key: KEY, url: false).door({ "jsonrpc" => "2.0", "id" => 1, "method" => "tools/call", "params" => { "name" => "whoami", "_meta" => meta } }, "Bearer #{KEY}", TOOLS)
     assert_equal(-32_001, JSON.parse(no_secret[2])["error"]["code"])
   end
 end

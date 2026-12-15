@@ -34,7 +34,8 @@ test("the door over real HTTP: plain Node, a body another middleware already par
     const wrong = await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: "Bearer wrong-key-wrong-key-wrong" });
     assert.equal(wrong.status, 401);
     assert.equal(wrong.headers.get("www-authenticate"), 'Bearer realm="site-door"');
-    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: KEY })).status, 200, "the key alone, without the word Bearer, is taken too");
+    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: KEY })).status, 401, "the key alone, without the word Bearer, is refused (SPEC.md section 2)");
+    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: `bearer ${KEY}` })).status, 200, "the scheme is not case sensitive");
     const get = await fetch(base, { headers: auth });
     assert.deepEqual([get.status, get.headers.get("allow")], [405, "POST"]);
     const big = await fetch(base, { method: "POST", headers: auth, body: "x".repeat(1_100_000) });

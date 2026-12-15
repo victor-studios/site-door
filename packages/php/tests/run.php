@@ -208,9 +208,9 @@ test('verifiers refuse what they should', function () use ($SITE, $SECRET, $KEY,
     ok(str_contains($call(['site-door/user' => ['name' => 'Eve'] + $meta['site-door/user']])['error']['message'], "not signed with this site's secret"), 'the name is signed too');
     foreach ([['id' => 7], ['at' => true], ['at' => 1.5], ['v' => true], ['v' => '1'], ['name' => "a\nb"], ['email' => 5], ['id' => str_repeat('x', 201)]] as $change)
         same($call(['site-door/user' => $change + $meta['site-door/user']])['error']['message'], 'The signed-in user on this call is not signed.', 'refused: ' . json_encode(array_keys($change)));
-    $noSecret = (new SiteDoor(['key' => $KEY, 'url' => false]))->door(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'whoami', '_meta' => $meta]], $KEY, $TOOLS);
+    $noSecret = (new SiteDoor(['key' => $KEY, 'url' => false]))->door(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'whoami', '_meta' => $meta]], "Bearer $KEY", $TOOLS);
     same(json_decode($noSecret[2], true)['error']['code'], -32001, 'a door with no secret refuses any signed user');
-    $emptied = $door->door(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'p']], $KEY, ['p' => ['run' => fn () => ['password' => 'x']]]);
+    $emptied = $door->door(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'p']], "Bearer $KEY", ['p' => ['run' => fn () => ['password' => 'x']]]);
     ok(str_contains($emptied[2], '"text":"{}"') && str_contains($emptied[2], '"structuredContent":{}'), 'an object emptied by redaction is still an object');
 });
 

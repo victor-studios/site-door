@@ -429,7 +429,8 @@ export function createSiteDoor(options: SiteDoorOptions = {}): SiteDoor {
     if (what === "key" && !key) throw new SiteDoorError("NO_KEY", `SITE_DOOR_KEY is not set: ${why} needs the key callers send (any long random text; give the caller the same).`);
   };
   const keyOk = (req: DoorRequest) => {
-    const got = (header(req, "authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    // The scheme is required: a bare key without "Bearer " is refused (SPEC.md section 2).
+    const got = /^Bearer\s+(\S.*)$/is.exec(header(req, "authorization") ?? "")?.[1]?.trim() ?? "";
     return !!key && !!got && same(got, key);
   };
   const wrongKey = () => json(401, { error: "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token." }, { "www-authenticate": 'Bearer realm="site-door"' });
