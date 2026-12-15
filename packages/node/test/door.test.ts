@@ -72,7 +72,7 @@ test("door tools: names and shapes are checked when the door is made; arguments 
   const list = await call({ name: "take", arguments: ["not", "an", "object"] });
   assert.deepEqual(seen, [[{}, { team: true, tool: "take" }]]);
   assert.deepEqual(list.result, { content: [{ type: "text", text: "[1,2,3]" }] }, "a list has no structuredContent");
-  assert.equal((await call({ name: "http_error" })).result.content[0].text, "That order is already cancelled.");
+  assert.equal((await call({ name: "http_error" })).result.content[0].text, "The website could not do that just now.", "an error's own text is passed on only for a Refusal (SPEC.md 6.2), whatever its status");
   assert.equal((await call({ name: "server_error" })).result.content[0].text, "The website could not do that just now.");
   assert.equal((await call({ name: "long_refusal" })).result.content[0].text.length, 500);
   assert.deepEqual((await call({ name: "constructor" })).result.structuredContent, { fine: true }, "a tool may be named like a built-in");

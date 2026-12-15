@@ -721,8 +721,7 @@ export function createSiteDoor(options: SiteDoorOptions = {}): SiteDoor {
             const value = redact(result === undefined || result === null ? { ok: true } : result);
             return rpc(msg.id, { content: [{ type: "text", text: JSON.stringify(value) }], ...(value && typeof value === "object" && !Array.isArray(value) ? { structuredContent: value } : {}) });
           } catch (error) {
-            const status = Number((error as { status?: unknown })?.status);
-            if (error instanceof Refusal || error instanceof SiteDoorError || (status >= 400 && status < 500)) return toolError(msg.id, String((error as Error).message).slice(0, 500));
+            if (error instanceof Refusal || error instanceof SiteDoorError) return toolError(msg.id, String((error as Error).message).slice(0, 500));
             log(`site-door: the door tool ${name} failed.`);
             return toolError(msg.id, "The website could not do that just now.");
           }

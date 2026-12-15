@@ -2,6 +2,12 @@
 
 All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The wire format has its own version number (SPEC.md section 10).
 
+## [Unreleased]
+
+### Fixed
+
+- Node: a tool that threw an error carrying an HTTP-style `status` of 400 to 499 had its message sent to the agent. As SPEC.md section 6.2 and the other three packages say, only `Refusal` and `SiteDoorError` messages are passed on; any other error answers "The website could not do that just now."
+
 ## [0.1.0] - 2026-12-15
 
 First release. Not yet published to npm, PyPI, Packagist or RubyGems.
