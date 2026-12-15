@@ -46,3 +46,7 @@ Node 22.18 or newer is needed to run the TypeScript tests directly; the built pa
 ## Conduct
 
 Be kind and specific. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Response times
+
+This project is maintained by a small team. We read every issue and pull request, but replies are best effort and can take a few days. Small, focused pull requests with a test are the quickest to review and merge. For a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.

@@ -6,7 +6,7 @@ site-door signs and verifies things. A bug here can let one user act as another,
 
 Please **do not open a public issue**. Use GitHub's private reporting instead: on this repository, open **Security → Report a vulnerability**. Include the package (Node, Python, PHP or Ruby), the version or commit, and an input that shows the problem.
 
-We aim to answer within 48 hours and to release a fix, or a clear statement of why it is not one, within 14 days. We will credit you in the changelog unless you ask us not to.
+We aim to reply within 7 days and to release a fix, or a clear statement of why it is not one, within 14 days. We will credit you in the changelog unless you ask us not to.
 
 ## Supported versions
 
