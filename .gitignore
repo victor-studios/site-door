@@ -13,3 +13,5 @@ composer.lock
 .env.*
 *.jsonl
 *.jsonl.pushed
+build/
+*.egg-info/
