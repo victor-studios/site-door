@@ -2,6 +2,13 @@
 
 All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). The wire format has its own version number (SPEC.md section 10).
 
+## [Unreleased]
+
+### Fixed
+
+- All four packages now require `Authorization: Bearer <key>` as SPEC.md section 2 says. A bare key with no scheme used to be accepted and is now answered with 401; the word `Bearer` is not case sensitive. Two new door vectors pin this in every package.
+- Node: a tool that threw an error carrying an HTTP-style `status` of 400 to 499 had its message sent to the agent. As SPEC.md section 6.2 and the other three packages say, only `Refusal` and `SiteDoorError` messages are passed on; any other error answers "The website could not do that just now."
+
 ## [0.1.0] - 2026-12-15
 
 First release. Not yet published to npm, PyPI, Packagist or RubyGems.
@@ -9,7 +16,7 @@ First release. Not yet published to npm, PyPI, Packagist or RubyGems.
 ### Added
 
 - The protocol, version 1, written down in `SPEC.md`: MCP tool calls over HTTP with a bearer key, HMAC-signed users on each call, signed change events with an outbox and a catch-up feed, and short identity tokens.
-- `vectors.json`: shared test vectors for push signatures, signed users, identity tokens, redaction and 33 door requests, made by `scripts/make-vectors.mjs` from `node:crypto` alone.
+- `vectors.json`: shared test vectors for push signatures, signed users, identity tokens, redaction and 35 door requests, made by `scripts/make-vectors.mjs` from `node:crypto` alone.
 - `packages/node`: `@victor-studios/site-door` (TypeScript, ESM, types, no dependencies). Memory and file outboxes, background pushes with retry, a first feed read from your own tables.
 - `packages/python`, `packages/php`, `packages/ruby`: one dependency-free file each, with a file outbox.
 - `signUser`, `verifyBody` and `verifyIdentity` in every package, for the calling side and for tests.

@@ -310,7 +310,8 @@ module SiteDoor
     end
 
     def key_ok?(authorization)
-      got = authorization.to_s.sub(/\ABearer\s+/i, "").strip
+      # The scheme is required: a bare key without "Bearer " is refused (SPEC.md section 2).
+      got = authorization.to_s[/\ABearer\s+(\S.*)\z/mi, 1].to_s.strip
       !@key.nil? && !got.empty? && got.bytesize == @key.bytesize && OpenSSL.fixed_length_secure_compare(got, @key)
     end
 

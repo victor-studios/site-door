@@ -247,7 +247,7 @@ class Port(unittest.TestCase):
         self.assertIn("not signed with this site's secret", call(renamed)["error"]["message"])
         for change in ({"id": 7}, {"at": True}, {"at": 1.5}, {"v": True}, {"name": "a\nb"}, {"email": 5}, {"id": "x" * 201}):
             self.assertEqual(call({"site-door/user": {**meta["site-door/user"], **change}})["error"]["message"], "The signed-in user on this call is not signed.")
-        no_secret = SiteDoor(key=KEY, url=False).door({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "_meta": meta}}, KEY, TOOLS)
+        no_secret = SiteDoor(key=KEY, url=False).door({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "_meta": meta}}, f"Bearer {KEY}", TOOLS)
         self.assertEqual(json.loads(no_secret[2])["error"]["code"], -32001)
 
 

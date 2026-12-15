@@ -142,6 +142,9 @@ const door = [
     expect: { status: 401, json: { error: "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token." } } },
   { name: "no key is refused", authorization: "", request: { jsonrpc: "2.0", id: 30, method: "ping" },
     expect: { status: 401, json: { error: "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token." } } },
+  { name: "the bare key without the Bearer scheme is refused", authorization: KEY, request: { jsonrpc: "2.0", id: 31, method: "ping" },
+    expect: { status: 401, json: { error: "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token." } } },
+  { name: "the Bearer scheme is not case sensitive", authorization: `bearer ${KEY}`, request: { jsonrpc: "2.0", id: 32, method: "ping" }, expect: ok(rpc(32, {})) },
 ].map((d) => ({ name: d.name, authorization: d.authorization ?? `Bearer ${KEY}`, body: d.body ?? JSON.stringify(d.request), expect: d.expect }));
 
 const vectors = {
