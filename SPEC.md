@@ -294,7 +294,7 @@ answers
 
 `since=0` reads from the beginning of what the outbox still holds. An outbox MAY forget events the caller has acknowledged by a successful push; it MUST NOT forget events that have not been pushed while it has room.
 
-**First read from the website's own data (optional).** An outbox only holds changes made since it was installed. An implementation MAY answer `since=0` by paging through the website's existing records as `upsert` events with small, growing cursors in `next`, and then hand over to the outbox by answering a `next` that is an ordinary `seq` from one minute before the read began. The caller needs to know nothing about this: it keeps passing `next` back. The Node package implements it (`changes({ snapshot })`); cursor values are opaque and below 10^15.
+**First read from the website's own data (optional).** An outbox only holds changes made since it was installed. An implementation MAY answer `since=0` by paging through the website's existing records as `upsert` events with small, growing cursors in `next`, and then hand over to the outbox by answering a `next` that is an ordinary `seq` from one minute before the read began. The caller needs to know nothing about this: it keeps passing `next` back. The Node and Python packages implement it (`changes({ snapshot })`, `changes(..., snapshot=)`); cursor values are opaque and below 10^15.
 
 Errors: `401` (key), `405` (not `GET`), `400` (`since` is not a number from 0).
 

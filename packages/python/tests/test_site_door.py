@@ -189,6 +189,82 @@ class Port(unittest.TestCase):
         self.assertEqual(again.changes("abc", None, f"Bearer {KEY}")[0], 400)
         self.assertEqual(json.loads(again.changes("2000000000000000", None, f"Bearer {KEY}")[2]), {"next": 2000000000000000, "events": []})
 
+    def test_the_outbox_file_is_trimmed_as_it_grows_and_loses_nothing_unpushed(self):
+        door = SiteDoor(url=False, outbox=self.outbox, key=KEY, keep=3)
+
+        def lines():
+            with open(self.outbox, encoding="utf-8") as f:
+                return f.read().splitlines()
+
+        sent = [door.send("order", {"id": f"A-{i}"}) for i in range(6)]
+        self.assertEqual(len(lines()), 6, "up to twice keep, nothing is rewritten")
+        sent.append(door.send("order", {"id": "A-6"}))
+        self.assertEqual(len(lines()), 7, "nothing pushed yet: everything is kept past keep")
+        with open(self.outbox + ".pushed", "w", encoding="utf-8") as f:
+            f.write(str(sent[4]["seq"]))
+        sent.append(door.send("order", {"id": "A-7"}))
+        self.assertEqual([json.loads(line)["id"] for line in lines()], ["A-5", "A-6", "A-7"], "the newest keep, and all that is not pushed")
+        self.assertEqual(stat.S_IMODE(os.stat(self.outbox).st_mode), 0o600)
+        self.assertFalse(os.path.exists(self.outbox + ".tmp"))
+        self.assertEqual(door.flush(), {"waiting": 3})
+        for i in range(8, 12):
+            sent.append(door.send("order", {"id": f"A-{i}"}))
+        self.assertEqual([json.loads(line)["id"] for line in lines()], [f"A-{i}" for i in range(5, 12)], "past twice keep, the unpushed are all kept")
+        with open(self.outbox + ".pushed", "w", encoding="utf-8") as f:
+            f.write(str(10**17))
+        sent.append(door.send("order", {"id": "A-12"}))
+        self.assertEqual([json.loads(line)["id"] for line in lines()], ["A-10", "A-11", "A-12"], "all pushed: the file shrank to keep")
+        sent.append(door.send("order", {"id": "A-13"}))
+        sent.append(door.send("order", {"id": "A-14"}))
+        self.assertTrue(all(b["seq"] > a["seq"] for a, b in zip(sent, sent[1:])), "numbers only grow across rewrites")
+        again = SiteDoor(url=False, outbox=self.outbox, key=KEY, keep=3, now=lambda: NOW)
+        self.assertEqual(again.send("order", {"id": "A-15"})["seq"], sent[-1]["seq"] + 1, "and after a restart with the clock behind")
+        status, _h, body = again.changes(str(sent[-2]["seq"]), None, f"Bearer {KEY}")
+        self.assertEqual([e["id"] for e in json.loads(body)["events"]], ["A-14", "A-15"])
+        for bad in (0, -1, 1.5, True, "3"):
+            with self.assertRaises(SiteDoorError):
+                SiteDoor(url=False, outbox=self.outbox, keep=bad)
+
+    def test_the_feeds_first_read_pages_through_the_sites_own_data(self):
+        start = 1767225600  # 2026-01-01T00:00:00Z
+        customers = [{"id": f"u{i + 1}", "name": f"Person {i + 1}", "passwordHash": "x", "updatedAt": "2025-12-01T10:00:00Z"} for i in range(30)]
+        orders = [{"id": f"A-{1000 + i}", "status": "paid"} for i in range(75)]
+        clock = [start]
+        door = SiteDoor(key=KEY, url=False, outbox=self.outbox, now=lambda: clock[0])
+        snapshot = {
+            "customer": lambda offset, limit: customers[offset:offset + limit],
+            "order": lambda offset, limit: orders[offset:offset + limit],
+            "ticket": lambda offset, limit: [] if offset else [{"id": "t-1", "subject": "Where is my parcel"}, {"id": "not a valid id"}],
+        }
+        self.assertEqual(door.changes("0", None, None, snapshot=snapshot)[0], 401)
+        seen, since, pages = [], 0, 0
+        while True:
+            status, _h, body = door.changes(str(since), "20", f"Bearer {KEY}", snapshot=snapshot)
+            self.assertEqual(status, 200)
+            page = json.loads(body)
+            pages += 1
+            seen.extend(page["events"])
+            if not page["events"] and page["next"] == since:
+                break
+            since = page["next"]
+            self.assertLess(pages, 50, "the read ends")
+        self.assertEqual([len([e for e in seen if e["kind"] == k]) for k in ("customer", "order", "ticket")], [30, 75, 1])
+        self.assertTrue(all(b["seq"] > a["seq"] for a, b in zip(seen, seen[1:])), "numbers only grow through the read")
+        self.assertEqual(seen[0]["data"]["updatedAt"], "2025-12-01T10:00:00Z")
+        self.assertEqual(seen[30]["data"]["updatedAt"], "2026-01-01T00:00:00.000Z", "a record with no date gets the time of the read")
+        self.assertEqual([seen[0]["type"], seen[0]["subject"], seen[0]["op"]], ["customer.updated", "customer:u1", "upsert"])
+        self.assertNotIn("passwordHash", json.dumps(seen))
+        self.assertEqual(since, start * 1_000_000 - 60_000_000, "after the read the cursor is a minute before it began")
+        # A change sent after the read is found from that cursor; one made a minute earlier would be too.
+        clock[0] = start + 5
+        door.send("order", {"id": "A-1001", "status": "refunded"})
+        after = json.loads(door.changes(str(since), None, f"Bearer {KEY}", snapshot=snapshot)[2])
+        self.assertEqual([[e["id"], e["data"]["status"]] for e in after["events"]], [["A-1001", "refunded"]])
+        # Without a snapshot, since=0 reads the outbox as before.
+        self.assertEqual([e["id"] for e in json.loads(door.changes("0", None, f"Bearer {KEY}")[2])["events"]], ["A-1001"])
+        with self.assertRaisesRegex(SiteDoorError, "snapshot kind"):
+            door.changes("0", None, f"Bearer {KEY}", snapshot={"Order": lambda offset, limit: []})
+
     def test_options_say_what_is_missing_in_plain_words(self):
         for bad in ({"site": "not a site"}, {"secret": "short"}, {"key": "short"}, {"url": "http://receiver.example/hooks"}):
             with self.assertRaises(SiteDoorError):

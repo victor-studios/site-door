@@ -28,8 +28,9 @@ Things to know:
 
 - `$ctx['user']` is `['id' => ..., 'email' => ..., 'name' => ...]` or `null` when the call is for the business.
 - An empty PHP array is a JSON list. Return `new \stdClass` from a tool when you mean an empty object.
+- `$args` is always an array. When the caller sent `{}`, a list or text as the arguments, it is `[]`, so a tool that gives its arguments back should return `$args ?: new \stdClass`.
 - The push happens inside `send()`. Pass `['push' => false]` as the third argument and call `$door->flush()` from a queue worker or a scheduled command to keep it out of the request.
-- The outbox is a file: set `SITE_DOOR_OUTBOX` (or the `outbox` option) to a path that survives deploys.
+- The outbox is a file: set `SITE_DOOR_OUTBOX` (or the `outbox` option) to a path that survives deploys. Once it holds more than twice `keep` events (`['keep' => 10000]`), it is rewritten to the newest `keep` and every event not yet pushed.
 - Some servers do not pass `Authorization` to PHP. With Apache, add `CGIPassAuth On` or `SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1`.
 
 Test: `php tests/run.php`. Licence: Apache-2.0.

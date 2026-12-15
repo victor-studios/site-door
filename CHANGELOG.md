@@ -4,6 +4,12 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Python, PHP and Ruby: the outbox file is rewritten to the newest `keep` events (10,000 unless set) and every event not yet pushed once it holds more than twice that many, as the Node file outbox already was. The rewrite happens under the file's lock, through `<outbox>.tmp`, and keeps the file mode at `0600`.
+- Python: `changes(..., snapshot=)` answers the feed's first read from the site's own records, kind after kind, then hands over to the outbox, with the same cursors as the Node package (SPEC.md section 8).
+- Seven door vectors for odd requests: arguments that are a list, text or `{}`, an id of `null`, an id that is text that looks like a number, a tool name that is a number, and `initialize` with no `params`.
+
 ### Fixed
 
 - All four packages now require `Authorization: Bearer <key>` as SPEC.md section 2 says. A bare key with no scheme used to be accepted and is now answered with 401; the word `Bearer` is not case sensitive. Two new door vectors pin this in every package.

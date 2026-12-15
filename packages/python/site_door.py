@@ -40,6 +40,10 @@ USER_MAX_AGE = 300
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_PROTOCOL = "2025-06-18"
 USER_META = "site-door/user"
+# Snapshot cursors: <minute the read began> * 1e7 + <kind's place> * 1e6 + <offset>; real event numbers (microseconds) are far above.
+SNAP_MINUTE = 10_000_000
+SNAP_KIND = 1_000_000
+SNAP_TOP = 10**15
 _DROP = object()
 
 
@@ -181,10 +185,11 @@ def _json(status, body, headers=None):
 
 
 class SiteDoor:
-    def __init__(self, site=None, secret=None, key=None, url=None, outbox=None, now=None, timeout=15):
+    def __init__(self, site=None, secret=None, key=None, url=None, outbox=None, now=None, timeout=15, keep=10_000):
         """url: the receiver's full https address for pushes (env SITE_DOOR_URL); unset or False pushes nothing.
         outbox: the path of the outbox file (env SITE_DOOR_OUTBOX; a file in the temp folder unless given: set it).
-        now: a function giving the time in seconds, for tests. timeout: seconds a push may take."""
+        now: a function giving the time in seconds, for tests. timeout: seconds a push may take.
+        keep: once the outbox file holds more than twice this many events, it is rewritten to the newest `keep` (and all not yet pushed)."""
         env = lambda name: (os.environ.get(name) or "").strip() or None  # noqa: E731
         self.site = site or env("SITE_DOOR_SITE")
         self.secret = secret or env("SITE_DOOR_SECRET")
@@ -192,7 +197,10 @@ class SiteDoor:
         self.url = None if url is False else ((url or env("SITE_DOOR_URL") or "").rstrip("/") or None)
         self.outbox = outbox or env("SITE_DOOR_OUTBOX") or os.path.join(tempfile.gettempdir(), "site-door-outbox.jsonl")
         self.timeout = timeout
+        self.keep = keep
         self._now = now or time.time
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 1:
+            raise SiteDoorError("keep is how many events the outbox file keeps: a whole number from 1.")
         if self.site is not None and not SITE.match(self.site):
             raise SiteDoorError('SITE_DOOR_SITE may have only letters, digits, "_" and "-" (up to 64).')
         if self.secret is not None and len(self.secret) < 16:
@@ -260,6 +268,33 @@ class SiteDoor:
         except (OSError, ValueError):
             return 0
 
+    def _locked(self):
+        """The outbox file, open for appending and locked. A rewrite by another process replaces the file while this one waits for
+        the lock, so the lock is only kept once it is on the file that is at the path now."""
+        while True:
+            fd = os.open(self.outbox, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+            f = os.fdopen(fd, "a+", encoding="utf-8")
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                here = os.stat(self.outbox)
+                mine = os.fstat(f.fileno())
+                if (here.st_dev, here.st_ino) == (mine.st_dev, mine.st_ino):
+                    return f
+            except FileNotFoundError:
+                pass
+            f.close()
+
+    def _rewrite(self, events):
+        """Rewrites the outbox file (under its lock) to the newest `keep` events and every event not yet pushed."""
+        pushed = self._pushed()
+        waiting = next((i for i, e in enumerate(events) if e["seq"] > pushed), len(events))
+        start = max(0, min(len(events) - self.keep, waiting))
+        fd = os.open(self.outbox + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as t:
+            os.fchmod(t.fileno(), 0o600)
+            t.write("".join(_dumps(e) + "\n" for e in events[start:]))
+        os.replace(self.outbox + ".tmp", self.outbox)
+
     def send(self, kind, record, type=None, subject=None, push=True):
         """A change: kept in the outbox, then pushed signed. A push that fails waits there and goes with the next one.
         The push happens inside this call; pass push=False and call flush() from a worker to keep it out of the request."""
@@ -280,14 +315,16 @@ class SiteDoor:
         else:
             data = redact({k: v for k, v in {"id": rid, "email": record.get("email"), "updatedAt": record.get("updatedAt")}.items() if v})
         os.makedirs(os.path.dirname(os.path.abspath(self.outbox)), exist_ok=True)
-        fd = os.open(self.outbox, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "a+", encoding="utf-8") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            last = max([e["seq"] for e in self._events()] or [0])
+        with self._locked() as f:
+            events = self._events()
+            last = max([e["seq"] for e in events] or [0])
             event = {"v": 1, "seq": max(last + 1, int(self._now() * 1e6)), "at": at, "type": type or f"{kind}.{ {'upsert': 'updated', 'delete': 'deleted', 'erase': 'erased'}[op] }",
                      "subject": subject or f"{kind}:{rid}", "kind": kind, "op": op, "id": rid, "data": data}
             f.write(_dumps(event) + "\n")
             f.flush()
+            events.append(event)
+            if len(events) > 2 * self.keep:
+                self._rewrite(events)
             fcntl.flock(f, fcntl.LOCK_UN)
         if self.url and push:
             self.flush()
@@ -327,9 +364,15 @@ class SiteDoor:
                 f.write(str(batch[-1]["seq"]))
             os.replace(self.outbox + ".pushed.tmp", self.outbox + ".pushed")
 
-    def changes(self, since, limit, authorization):
-        """GET /site-door/changes?since=&limit= with "Authorization: Bearer <SITE_DOOR_KEY>": { next, events }, oldest first."""
+    def changes(self, since, limit, authorization, snapshot=None):
+        """GET /site-door/changes?since=&limit= with "Authorization: Bearer <SITE_DOOR_KEY>": { next, events }, oldest first.
+        snapshot: optional, a dict from kind to a function (offset, limit) -> list of records. The first read (since=0) then pages
+        through the site's own records, kind after kind, before it hands over to the outbox (SPEC.md section 8)."""
         self._need("key", "changes")
+        kinds = [k for k, fn in (snapshot or {}).items() if callable(fn)]
+        for k in kinds:
+            if not isinstance(k, str) or not KIND.match(k):
+                raise SiteDoorError(f'The snapshot kind "{str(k)[:40]}" must be small letters, digits and "_" (up to 40).')
         if not self._key_ok(authorization):
             return self._wrong_key()
         try:
@@ -342,8 +385,39 @@ class SiteDoor:
             limit = max(1, min(1000, int(limit or 500)))
         except (TypeError, ValueError):
             limit = 500
+        if kinds and (since == 0 or SNAP_MINUTE <= since < SNAP_TOP):
+            return _json(200, self._snapshot(snapshot, kinds, int(since), limit))
         events = [e for e in self._events() if e["seq"] > since][:limit]
         return _json(200, {"next": events[-1]["seq"] if events else int(since), "events": events})
+
+    def _snapshot(self, snapshot, kinds, since, limit):
+        """A full read from the site's own data, kind after kind; then the outbox from a minute before the read began."""
+        minute, k, offset = since // SNAP_MINUTE, since % SNAP_MINUTE // SNAP_KIND, since % SNAP_KIND
+        now = self._now()
+        if since == 0:
+            minute, k, offset = int(now // 60), 0, 0
+        at = datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        events = []
+        while len(events) < limit and k < len(kinds):
+            kind = kinds[k]
+            want = min(limit - len(events), SNAP_KIND - 1 - offset)
+            records = snapshot[kind](offset, want) if want > 0 else []
+            for r in list(records)[:want] if isinstance(records, (list, tuple)) else []:
+                offset += 1
+                try:
+                    r = dict(r)
+                except (TypeError, ValueError):
+                    continue
+                rid = "" if r.get("id") is None else str(r.get("id")).strip()
+                if not ID.match(rid):
+                    continue
+                r.pop("deleted", None)
+                r.pop("erased", None)
+                events.append({"v": 1, "seq": minute * SNAP_MINUTE + k * SNAP_KIND + offset, "at": at, "type": f"{kind}.updated", "subject": f"{kind}:{rid}",
+                               "kind": kind, "op": "upsert", "id": rid, "data": redact({**r, "id": rid, "updatedAt": at if r.get("updatedAt") is None else r["updatedAt"]})})
+            if not isinstance(records, (list, tuple)) or len(records) < want or want <= 0:
+                k, offset = k + 1, 0
+        return {"next": minute * SNAP_MINUTE + k * SNAP_KIND + offset if k < len(kinds) else (minute - 1) * 60_000_000, "events": events}
 
     def door(self, body, authorization, tools, name="website", version="1.0"):
         """
@@ -430,8 +504,9 @@ class SiteDoor:
         return user, None
 
 
-def django_views(door, tools):
-    """Django's two views: (changes, door). In urls.py: path("site-door/changes", changes), path("site-door/door", door)."""
+def django_views(door, tools, snapshot=None):
+    """Django's two views: (changes, door). In urls.py: path("site-door/changes", changes), path("site-door/door", door).
+    snapshot: optional, as for SiteDoor.changes."""
     from django.http import HttpResponse
     from django.views.decorators.csrf import csrf_exempt
 
@@ -445,7 +520,7 @@ def django_views(door, tools):
     def changes_view(request):
         if request.method != "GET":
             return HttpResponse(status=405, headers={"Allow": "GET"})
-        return send(door.changes(request.GET.get("since"), request.GET.get("limit"), request.headers.get("Authorization")))
+        return send(door.changes(request.GET.get("since"), request.GET.get("limit"), request.headers.get("Authorization"), snapshot))
 
     @csrf_exempt
     def door_view(request):

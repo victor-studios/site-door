@@ -3200,6 +3200,140 @@
             "result": {}
           }
         }
+      },
+      {
+        "name": "arguments that are a list are treated as {}",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":[\"a\"]}}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 33,
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"echo\":{},\"for\":\"team\"}"
+                }
+              ],
+              "structuredContent": {
+                "echo": {},
+                "for": "team"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "arguments that are text are treated as {}",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":\"a\"}}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 34,
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"echo\":{},\"for\":\"team\"}"
+                }
+              ],
+              "structuredContent": {
+                "echo": {},
+                "for": "team"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "empty arguments reach the tool as {}",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":35,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{}}}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 35,
+            "result": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"echo\":{},\"for\":\"team\"}"
+                }
+              ],
+              "structuredContent": {
+                "echo": {},
+                "for": "team"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "an id of null is a notification: 202 and no body",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}",
+        "expect": {
+          "status": 202,
+          "body": ""
+        }
+      },
+      {
+        "name": "an id that is text stays text, even when it looks like a number",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":\"7\",\"method\":\"ping\"}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": "7",
+            "result": {}
+          }
+        }
+      },
+      {
+        "name": "a tool name that is a number names no tool",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":36,\"method\":\"tools/call\",\"params\":{\"name\":7,\"arguments\":{}}}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 36,
+            "error": {
+              "code": -32602,
+              "message": "The door has no tool named (none)."
+            }
+          }
+        }
+      },
+      {
+        "name": "initialize with no params answers 2025-06-18",
+        "authorization": "Bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":37,\"method\":\"initialize\"}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 37,
+            "result": {
+              "protocolVersion": "2025-06-18",
+              "capabilities": {
+                "tools": {
+                  "listChanged": false
+                }
+              },
+              "serverInfo": {
+                "name": "website",
+                "version": "1.0"
+              }
+            }
+          }
+        }
       }
     ]
   }
