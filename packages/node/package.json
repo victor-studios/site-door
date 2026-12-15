@@ -4,7 +4,7 @@
   "description": "Let AI agents use your existing backend safely: MCP tool calls over plain HTTP, HMAC-signed user details on each call, and signed change events with an outbox.",
   "keywords": ["mcp", "model-context-protocol", "agents", "ai", "hmac", "webhooks", "outbox", "express", "nextjs"],
   "license": "Apache-2.0",
-  "author": "Victor Studios (https://vstd.io)",
+  "author": "Victor Studios (https://github.com/victor-studios)",
   "homepage": "https://github.com/victor-studios/site-door#readme",
   "repository": { "type": "git", "url": "git+https://github.com/victor-studios/site-door.git", "directory": "packages/node" },
   "bugs": { "url": "https://github.com/victor-studios/site-door/issues" },

@@ -1,5 +1,7 @@
 # site-door
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victor-studios/site-door/badge)](https://scorecard.dev/viewer/?uri=github.com/victor-studios/site-door)
+
 **Let AI agents use your existing backend, safely, from one file.**
 
 `site-door` gives an ordinary web backend three things:
@@ -328,4 +330,4 @@ Bug reports, new test vectors and ports to other languages are welcome. A port i
 
 ---
 
-Built by [Victor Studios](https://vstd.io).
+Built by [Victor Studios](https://github.com/victor-studios). Documentation: [victor-studios.github.io/open-source](https://victor-studios.github.io/open-source/packages/site-door).

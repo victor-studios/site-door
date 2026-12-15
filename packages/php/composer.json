@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "keywords": ["mcp", "model-context-protocol", "agents", "hmac", "webhooks", "outbox", "laravel"],
   "homepage": "https://github.com/victor-studios/site-door",
-  "authors": [{ "name": "Victor Studios", "homepage": "https://vstd.io" }],
+  "authors": [{ "name": "Victor Studios", "homepage": "https://github.com/victor-studios" }],
   "require": {
     "php": ">=8.1",
     "ext-json": "*",
