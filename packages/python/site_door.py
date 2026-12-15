@@ -211,7 +211,9 @@ class SiteDoor:
             raise SiteDoorError(f"SITE_DOOR_KEY is not set: {why} needs the key callers send (any long random text; give the caller the same).")
 
     def _key_ok(self, authorization):
-        got = re.sub(r"^Bearer\s+", "", authorization or "", flags=re.I).strip()
+        # The scheme is required: a bare key without "Bearer " is refused (SPEC.md section 2).
+        m = re.match(r"Bearer\s+(\S.*)\Z", authorization or "", flags=re.I | re.S)
+        got = m.group(1).strip() if m else ""
         return bool(self.key) and bool(got) and hmac.compare_digest(self.key.encode(), got.encode("utf-8", "replace"))
 
     @staticmethod

@@ -328,4 +328,4 @@ Bug reports, new test vectors and ports to other languages are welcome. A port i
 
 ---
 
-Built by [Victor Studios](https://vstd.io). site-door was extracted from the site kit behind [SYVO](https://syvo.si), whose agent talks to websites this way.
+Built by [Victor Studios](https://vstd.io).

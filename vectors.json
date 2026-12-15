@@ -3176,6 +3176,30 @@
             "error": "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token."
           }
         }
+      },
+      {
+        "name": "the bare key without the Bearer scheme is refused",
+        "authorization": "test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"ping\"}",
+        "expect": {
+          "status": 401,
+          "json": {
+            "error": "Wrong key. Call this with the key the website was given (SITE_DOOR_KEY) as a Bearer token."
+          }
+        }
+      },
+      {
+        "name": "the Bearer scheme is not case sensitive",
+        "authorization": "bearer test-key-not-real-0123456789",
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"ping\"}",
+        "expect": {
+          "status": 200,
+          "json": {
+            "jsonrpc": "2.0",
+            "id": 32,
+            "result": {}
+          }
+        }
       }
     ]
   }

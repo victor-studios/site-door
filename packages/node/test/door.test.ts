@@ -34,7 +34,8 @@ test("the door over real HTTP: plain Node, a body another middleware already par
     const wrong = await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: "Bearer wrong-key-wrong-key-wrong" });
     assert.equal(wrong.status, 401);
     assert.equal(wrong.headers.get("www-authenticate"), 'Bearer realm="site-door"');
-    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: KEY })).status, 200, "the key alone, without the word Bearer, is taken too");
+    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: KEY })).status, 401, "the key alone, without the word Bearer, is refused (SPEC.md section 2)");
+    assert.equal((await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: `bearer ${KEY}` })).status, 200, "the scheme is not case sensitive");
     const get = await fetch(base, { headers: auth });
     assert.deepEqual([get.status, get.headers.get("allow")], [405, "POST"]);
     const big = await fetch(base, { method: "POST", headers: auth, body: "x".repeat(1_100_000) });
@@ -72,7 +73,7 @@ test("door tools: names and shapes are checked when the door is made; arguments 
   const list = await call({ name: "take", arguments: ["not", "an", "object"] });
   assert.deepEqual(seen, [[{}, { team: true, tool: "take" }]]);
   assert.deepEqual(list.result, { content: [{ type: "text", text: "[1,2,3]" }] }, "a list has no structuredContent");
-  assert.equal((await call({ name: "http_error" })).result.content[0].text, "That order is already cancelled.");
+  assert.equal((await call({ name: "http_error" })).result.content[0].text, "The website could not do that just now.", "an error's own text is passed on only for a Refusal (SPEC.md 6.2), whatever its status");
   assert.equal((await call({ name: "server_error" })).result.content[0].text, "The website could not do that just now.");
   assert.equal((await call({ name: "long_refusal" })).result.content[0].text.length, 500);
   assert.deepEqual((await call({ name: "constructor" })).result.structuredContent, { fine: true }, "a tool may be named like a built-in");

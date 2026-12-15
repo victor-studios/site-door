@@ -178,7 +178,8 @@ final class SiteDoor
     }
     private function keyOk(?string $authorization): bool
     {
-        $got = trim((string) preg_replace('/^Bearer\s+/i', '', (string) $authorization));
+        // The scheme is required: a bare key without "Bearer " is refused (SPEC.md section 2).
+        $got = preg_match('/^Bearer\s+(\S.*)$/is', (string) $authorization, $m) === 1 ? trim($m[1]) : '';
         return $this->key !== null && $got !== '' && hash_equals($this->key, $got);
     }
     private static function wrongKey(): array
