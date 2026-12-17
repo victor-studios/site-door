@@ -4,20 +4,9 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-18
 
-- Python, PHP and Ruby: the outbox file is rewritten to the newest `keep` events (10,000 unless set) and every event not yet pushed once it holds more than twice that many, as the Node file outbox already was. The rewrite happens under the file's lock, through `<outbox>.tmp`, and keeps the file mode at `0600`.
-- Python: `changes(..., snapshot=)` answers the feed's first read from the site's own records, kind after kind, then hands over to the outbox, with the same cursors as the Node package (SPEC.md section 8).
-- Seven door vectors for odd requests: arguments that are a list, text or `{}`, an id of `null`, an id that is text that looks like a number, a tool name that is a number, and `initialize` with no `params`.
-
-### Fixed
-
-- All four packages now require `Authorization: Bearer <key>` as SPEC.md section 2 says. A bare key with no scheme used to be accepted and is now answered with 401; the word `Bearer` is not case sensitive. Two new door vectors pin this in every package.
-- Node: a tool that threw an error carrying an HTTP-style `status` of 400 to 499 had its message sent to the agent. As SPEC.md section 6.2 and the other three packages say, only `Refusal` and `SiteDoorError` messages are passed on; any other error answers "The website could not do that just now."
-
-## [0.1.0] - 2026-12-15
-
-First release. Not yet published to npm, PyPI, Packagist or RubyGems.
+First release. The Node package is on npm; Python, PHP and Ruby are not on a registry yet.
 
 ### Added
 
@@ -36,3 +25,16 @@ First release. Not yet published to npm, PyPI, Packagist or RubyGems.
 - A signed user is now signed over seven lines separated by line feeds, starts with a version, covers the user's name, and may not contain control characters. The earlier dot-separated form let two different sets of fields produce the same signed text.
 - Redaction drops values nested too deep in every package (two ports kept them as `null`), and caps objects at 500 keys.
 - A request whose headers arrive as a plain object with capitalised names (`Authorization`) is now read correctly in Node.
+
+### Also in 0.1.0 (made before it was published)
+
+#### Added
+
+- Python, PHP and Ruby: the outbox file is rewritten to the newest `keep` events (10,000 unless set) and every event not yet pushed once it holds more than twice that many, as the Node file outbox already was. The rewrite happens under the file's lock, through `<outbox>.tmp`, and keeps the file mode at `0600`.
+- Python: `changes(..., snapshot=)` answers the feed's first read from the site's own records, kind after kind, then hands over to the outbox, with the same cursors as the Node package (SPEC.md section 8).
+- Seven door vectors for odd requests: arguments that are a list, text or `{}`, an id of `null`, an id that is text that looks like a number, a tool name that is a number, and `initialize` with no `params`.
+
+#### Fixed
+
+- All four packages now require `Authorization: Bearer <key>` as SPEC.md section 2 says. A bare key with no scheme used to be accepted and is now answered with 401; the word `Bearer` is not case sensitive. Two new door vectors pin this in every package.
+- Node: a tool that threw an error carrying an HTTP-style `status` of 400 to 499 had its message sent to the agent. As SPEC.md section 6.2 and the other three packages say, only `Refusal` and `SiteDoorError` messages are passed on; any other error answers "The website could not do that just now."
