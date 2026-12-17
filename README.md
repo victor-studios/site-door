@@ -22,11 +22,13 @@ It comes as one dependency-free file for each of **Node, Python, PHP and Ruby**.
                         POST <caller>             (signed change events, from the outbox)
 ```
 
-Status: **0.1.0, not yet published to any registry.** The wire format is version 1 and has test vectors; the package APIs may still change before 1.0.
+Status: **0.1.0.** The Node package is [on npm](https://www.npmjs.com/package/@victor-studios/site-door); the Python, PHP and Ruby packages are not on a registry yet. The wire format is version 1 and has test vectors; the package APIs may still change before 1.0.
 
 ## Quick start (Node)
 
-The package is not on npm yet. Until it is, build it from this repository: `cd packages/node && npm install && npm run build`, then `npm install /path/to/site-door/packages/node` in your project.
+```sh
+npm install @victor-studios/site-door
+```
 
 ```ts
 import express from "express";
