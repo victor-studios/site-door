@@ -1,5 +1,8 @@
 # site-door
 
+[![CI](https://github.com/victor-studios/site-door/actions/workflows/ci.yml/badge.svg)](https://github.com/victor-studios/site-door/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@victor-studios/site-door)](https://www.npmjs.com/package/@victor-studios/site-door)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/victor-studios/site-door/badge)](https://scorecard.dev/viewer/?uri=github.com/victor-studios/site-door)
 
 **Let AI agents use your existing backend, safely, from one file.**
@@ -321,6 +324,10 @@ php packages/php/tests/run.php
 ruby packages/ruby/test/site_door_test.rb
 (cd interop && npm install && npm test)
 ```
+
+## Related
+
+[safe-fetch-mcp](https://github.com/victor-studios/safe-fetch-mcp) (an MCP fetch server that refuses private addresses); [safe-ui-blocks](https://github.com/victor-studios/safe-ui-blocks) (UI blocks a model may send and an app may draw safely).
 
 ## Contributing
 
