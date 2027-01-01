@@ -4,6 +4,11 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- Node and Python: a push that was answered with a redirect was followed. After a 301 or 302 the receiver got an empty `GET`, and its `200` marked the changes as delivered. Redirects are no longer followed; the changes wait, and the problem says so. PHP and Ruby already worked this way. SPEC.md section 3 now says it.
+- All four packages: after a crash that cut the last line of the outbox file short, the next change was written onto that line and lost.
+
 ## [0.1.0] - 2026-12-18
 
 First release. The Node package is on npm; Python, PHP and Ruby are not on a registry yet.

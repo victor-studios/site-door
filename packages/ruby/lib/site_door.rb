@@ -207,7 +207,9 @@ module SiteDoor
         last = list.map { |e| e["seq"] }.max || 0
         event = { "v" => 1, "seq" => [last + 1, (now * 1e6).to_i].max, "at" => at, "type" => type || "#{kind}.#{{ "upsert" => "updated", "delete" => "deleted", "erase" => "erased" }[op]}",
                   "subject" => subject || "#{kind}:#{id}", "kind" => kind, "op" => op, "id" => id, "data" => data }
-        f.write("#{SiteDoor.dump(event)}\n")
+        # A line cut short by a crash is ended first, or this event would be written onto it and lost.
+        cut = f.size.positive? && f.pread(1, f.size - 1) != "\n"
+        f.write("#{"\n" if cut}#{SiteDoor.dump(event)}\n")
         f.flush
         list << event
         rewrite(list) if list.length > 2 * @keep

@@ -109,7 +109,7 @@ The signature does not cover the URL or the other headers. A receiver that serve
 
 **The outbox.** The website MUST store an event durably before it tries to push it, and MUST only move its "pushed up to" mark forward after the caller answered `2xx`. A failed push leaves the events waiting; the next push sends them again, oldest first, in batches. This gives at-least-once delivery in `seq` order; with the rule in 3.2 it is effectively once.
 
-**Answers.** `2xx`: accepted. `401`: signature refused. `413`: too big; the sender SHOULD retry with half as many events. Anything else, or no answer: the sender retries later with a growing wait. A receiver SHOULD answer within 15 seconds and do slow work after answering.
+**Answers.** `2xx`: accepted. `401`: signature refused. `413`: too big; the sender SHOULD retry with half as many events. Anything else, or no answer: the sender retries later with a growing wait. A sender MUST NOT follow a redirect: a followed `301` or `302` turns the push into a `GET` without its events. A receiver SHOULD answer within 15 seconds and do slow work after answering.
 
 **Sizes.** A sender SHOULD keep a push under 1 MB and at most 500 events.
 

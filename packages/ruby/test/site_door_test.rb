@@ -177,6 +177,7 @@ class PortTest < Minitest::Test
     again = SiteDoor::Door.new(url: false, outbox: @outbox, key: KEY, now: -> { NOW - 100 })
     assert_equal erased["seq"] + 1, again.send_change("order", { id: "A-9" })["seq"], "a clock that went back does not reuse a number"
     assert_equal ["u-9"], JSON.parse(again.changes(gone["seq"].to_s, "1", "Bearer #{KEY}")[2])["events"].map { |e| e["id"] }
+    assert_equal({ "waiting" => 3 }, again.flush, "the first event after a cut line is kept")
     assert_equal [400, 400], [again.changes("-1", nil, "Bearer #{KEY}")[0], again.changes("abc", nil, "Bearer #{KEY}")[0]]
     assert_equal({ "next" => 2_000_000_000_000_000, "events" => [] }, JSON.parse(again.changes("2000000000000000", nil, "Bearer #{KEY}")[2]))
   end
