@@ -165,6 +165,34 @@ class Port(unittest.TestCase):
         finally:
             r.close()
 
+    def test_a_redirect_is_not_followed_so_a_receiver_that_moved_loses_nothing(self):
+        methods = []
+
+        class Moved(BaseHTTPRequestHandler):
+            def answer(self):
+                methods.append(self.command)
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(301 if self.path == "/old" else 200)
+                self.send_header("Location", "/new")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_GET = do_POST = answer
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Moved)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            door = SiteDoor(site=SITE, secret=SECRET, url=f"http://127.0.0.1:{server.server_port}/old", outbox=self.outbox)
+            door.send("order", {"id": 1}, push=False)
+            self.assertEqual(door.flush(), {"waiting": 1, "problem": "The receiver answered 301. The changes wait in the outbox."})
+            self.assertEqual(methods, ["POST"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_deletes_erasures_kinds_and_ids(self):
         door = SiteDoor(url=False, outbox=self.outbox, now=lambda: NOW)
         gone = door.send("order", {"id": 7, "deleted": True, "status": "paid"})
@@ -185,6 +213,7 @@ class Port(unittest.TestCase):
         self.assertEqual(later["seq"], erased["seq"] + 1, "a clock that went back does not reuse a number")
         status, _h, body = again.changes(str(gone["seq"]), "1", f"Bearer {KEY}")
         self.assertEqual([e["id"] for e in json.loads(body)["events"]], ["u-9"])
+        self.assertEqual(again.flush(), {"waiting": 3}, "the first event after a cut line is kept")
         self.assertEqual(again.changes("-1", None, f"Bearer {KEY}")[0], 400)
         self.assertEqual(again.changes("abc", None, f"Bearer {KEY}")[0], 400)
         self.assertEqual(json.loads(again.changes("2000000000000000", None, f"Bearer {KEY}")[2]), {"next": 2000000000000000, "events": []})

@@ -184,6 +184,16 @@ def _json(status, body, headers=None):
     return status, head, "" if body is None else _dumps(body)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A followed 301 or 302 becomes a GET with no events in it, and its 200 would look like an answer to the push."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
 class SiteDoor:
     def __init__(self, site=None, secret=None, key=None, url=None, outbox=None, now=None, timeout=15, keep=10_000):
         """url: the receiver's full https address for pushes (env SITE_DOOR_URL); unset or False pushes nothing.
@@ -320,7 +330,10 @@ class SiteDoor:
             last = max([e["seq"] for e in events] or [0])
             event = {"v": 1, "seq": max(last + 1, int(self._now() * 1e6)), "at": at, "type": type or f"{kind}.{ {'upsert': 'updated', 'delete': 'deleted', 'erase': 'erased'}[op] }",
                      "subject": subject or f"{kind}:{rid}", "kind": kind, "op": op, "id": rid, "data": data}
-            f.write(_dumps(event) + "\n")
+            # A line cut short by a crash is ended first, or this event would be written onto it and lost.
+            size = os.fstat(f.fileno()).st_size
+            cut = size > 0 and os.pread(f.fileno(), 1, size - 1) != b"\n"
+            f.write(("\n" if cut else "") + _dumps(event) + "\n")
             f.flush()
             events.append(event)
             if len(events) > 2 * self.keep:
@@ -347,7 +360,7 @@ class SiteDoor:
                 "Content-Type": "application/json", "User-Agent": f"site-door-python/{__version__}", "X-Site-Door-Site": self.site, "X-Site-Door-Timestamp": str(t),
                 "X-Site-Door-Signature": sign_body(self.secret, t, body), "X-Site-Door-Delivery": f"{self.site}-{batch[0]['seq']}-{batch[-1]['seq']}"})
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as res:
+                with _opener.open(req, timeout=self.timeout) as res:
                     status = res.status
             except urllib.error.HTTPError as e:
                 status = e.code

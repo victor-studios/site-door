@@ -286,8 +286,10 @@ final class SiteDoor
         $word = ['upsert' => 'updated', 'delete' => 'deleted', 'erase' => 'erased'][$op];
         $event = ['v' => 1, 'seq' => max($last + 1, (int) floor($now * 1e6)), 'at' => $at, 'type' => $opts['type'] ?? "$kind.$word", 'subject' => $opts['subject'] ?? "$kind:$id",
             'kind' => $kind, 'op' => $op, 'id' => $id, 'data' => $data];
+        // A line cut short by a crash is ended first, or this event would be written onto it and lost.
+        $cut = fseek($fh, -1, SEEK_END) === 0 && fread($fh, 1) !== "\n";
         fseek($fh, 0, SEEK_END);
-        fwrite($fh, self::encode($event) . "\n");
+        fwrite($fh, ($cut ? "\n" : '') . self::encode($event) . "\n");
         fflush($fh);
         if (count($events) + 1 > 2 * $this->keep) $this->rewrite();
         flock($fh, LOCK_UN);

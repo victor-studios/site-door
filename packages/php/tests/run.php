@@ -162,6 +162,7 @@ test('deletes, erasures, kinds and ids; a cut line is skipped; numbers keep grow
     $again = new SiteDoor(['url' => false, 'outbox' => $outbox, 'key' => $KEY, 'now' => fn () => $NOW - 100]);
     same($again->send('order', ['id' => 'A-9'])['seq'], $erased['seq'] + 1, 'a clock that went back does not reuse a number');
     same(array_column(json_decode($again->changes((string) $gone['seq'], '1', "Bearer $KEY")[2], true)['events'], 'id'), ['u-9'], 'since and limit');
+    same($again->flush(), ['waiting' => 3], 'the first event after a cut line is kept');
     same([$again->changes('-1', null, "Bearer $KEY")[0], $again->changes('abc', null, "Bearer $KEY")[0]], [400, 400], 'a bad since');
     same(json_decode($again->changes('2000000000000000', null, "Bearer $KEY")[2], true), ['next' => 2000000000000000, 'events' => []], 'nothing new');
 });

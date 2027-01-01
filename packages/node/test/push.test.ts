@@ -63,6 +63,31 @@ test("send: a change is pushed signed, with the site, a timestamp and a delivery
   }
 });
 
+test("send: a redirect is not followed, so a receiver that moved does not lose the change", async () => {
+  const methods: (string | undefined)[] = [];
+  let status = 301;
+  const server = createServer((req, res) => {
+    methods.push(req.method);
+    req.resume();
+    if (req.url === "/old") res.writeHead(status, { location: "/new" });
+    res.end("a page");
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", () => done()));
+  const door = createSiteDoor({ site: SITE, secret: SECRET, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/old`, log: false, retry: { firstMs: 60_000 } });
+  try {
+    await door.send("order", { id: 1 });
+    for (status of [301, 302, 303, 307, 308]) {
+      const got = await door.flush();
+      assert.equal(got.waiting, 1, String(status));
+      assert.match(got.problem ?? "", new RegExp(`moved \\(${status}\\).*SITE_DOOR_URL`));
+    }
+    assert.deepEqual(methods, ["POST", "POST", "POST", "POST", "POST"]);
+  } finally {
+    await door.close();
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
 test("send: deletes and erasures carry only the id (and the email, when given); kinds and ids are checked", async () => {
   const door = createSiteDoor({ url: false, log: false });
   const gone = await door.send("order", { id: 7, deleted: true, status: "paid" });
@@ -224,6 +249,7 @@ test("outboxes: numbers only grow; memory keeps what is not pushed; a file survi
     const third = fileOutbox(file);
     assert.equal(await third.pushed(), second.seq);
     assert.ok((await third.add(base)).seq > second.seq);
+    assert.equal((await fileOutbox(file).after(second.seq, 9)).length, 1, "the first event after a cut line is kept");
     const small = fileOutbox(join(dir, "small.jsonl"), { keep: 2 });
     for (let i = 0; i < 5; i++) await small.add(base);
     await small.markPushed(Number.MAX_SAFE_INTEGER - 1);

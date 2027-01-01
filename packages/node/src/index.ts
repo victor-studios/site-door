@@ -145,8 +145,11 @@ export function fileOutbox(path: string, options: { keep?: number } = {}): Outbo
   const mark = `${path}.pushed`;
   mkdirSync(dirname(path), { recursive: true });
   let events: DoorEvent[] = [];
-  if (existsSync(path))
-    for (const line of readFileSync(path, "utf8").split("\n")) {
+  if (existsSync(path)) {
+    const text = readFileSync(path, "utf8");
+    // A line cut short by a crash is ended here, or the next event would be written onto it and lost.
+    if (text && !text.endsWith("\n")) appendFileSync(path, "\n");
+    for (const line of text.split("\n")) {
       if (!line.trim()) continue;
       try {
         const e = JSON.parse(line) as DoorEvent;
@@ -155,6 +158,7 @@ export function fileOutbox(path: string, options: { keep?: number } = {}): Outbo
         /* a line cut short by a crash */
       }
     }
+  }
   let pushed = existsSync(mark) ? Number(readFileSync(mark, "utf8").trim()) || 0 : 0;
   let last = events.reduce((n, e) => Math.max(n, e.seq), 0);
   const rewrite = () => {
@@ -480,6 +484,8 @@ export function createSiteDoor(options: SiteDoorOptions = {}): SiteDoor {
       res = await doFetch(url as string, {
         method: "POST",
         body,
+        // A followed 301 or 302 becomes a GET with no events in it, and its 200 would look like an answer to the push.
+        redirect: "manual",
         signal: AbortSignal.timeout(15_000),
         headers: {
           "content-type": "application/json",
@@ -498,6 +504,8 @@ export function createSiteDoor(options: SiteDoorOptions = {}): SiteDoor {
     if (res.status === 401)
       return { ok: false, status: 401, problem: "The receiver refused the signature. Check that SITE_DOOR_SECRET is the secret the receiver has and that this server's clock is right. The changes wait in the outbox." };
     if (res.status === 404) return { ok: false, status: 404, problem: "The receiver has nothing at SITE_DOOR_URL (404). Check the address; the changes wait in the outbox." };
+    if (res.status >= 300 && res.status < 400)
+      return { ok: false, status: res.status, problem: `The receiver has moved (${res.status}). Set SITE_DOOR_URL to its final address; the changes wait in the outbox.` };
     if (res.status === 413) return { ok: false, status: 413, problem: "The receiver found the changes too big to take at once." };
     return { ok: false, status: res.status, problem: `The receiver answered ${res.status}. The changes wait in the outbox and go when it answers.` };
   }
